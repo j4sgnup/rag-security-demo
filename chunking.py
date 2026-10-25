@@ -6,6 +6,10 @@ def chunk_text(text:str, size: int = 500, overlap: int = 75) -> list[str]:
     step = size - overlap
     return [text[i:i+size] for i in range(0, len(text), step) if text[i: i + size].strip()]
 
+def get_chunks() -> list[str]:
+    text = load_pdf_text("data/policy.pdf")
+    return chunk_text(text)
+
 if __name__ == "__main__":
     pdf_text = load_pdf_text("data/policy.pdf")
     chunks = chunk_text(pdf_text)
