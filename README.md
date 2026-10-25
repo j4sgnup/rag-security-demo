@@ -20,6 +20,12 @@ copy .env.example .env   # then add your API key
 python hello.py
 ```
 
+## Development
+In CMD
+```cmd
+.venv\Scripts\activate
+```
+
 ## Stack
 
 Python, API-based embeddings and LLM, Chroma or numpy cosine search. No local models.
