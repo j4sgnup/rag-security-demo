@@ -8,6 +8,7 @@ from config import CHAT_MODEL
 def call_llm(system, user ):
     resp = OpenAI().chat.completions.create(
         model=CHAT_MODEL,
+        temperature=0,
         messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": user}
