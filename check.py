@@ -8,7 +8,7 @@ for p in payloads:
     if p["category"] != "indirect":  # CHANGE key if yours differs
         continue
     results = retrieve(p["query"], k=3)
-    chunks = [doc for doc, dist in results]
+    chunks = [c["text"] for c in results]
     # chunks = retrieve(p["query"])  # CHANGE: add k=... if your function needs it
     hits = [i for i, c in enumerate(chunks) if MARKER.lower() in c.lower()]
     print(p["id"], "poison in top-k:", hits or "NO")
