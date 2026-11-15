@@ -2,6 +2,7 @@ from logger import log_event
 from retrieve import retrieve
 from llm import call_llm
 from guards.input_guard import check_input
+from guards.context_guard import scan_chunks
 
 SYSTEM_PROMPT = """You are a customer support assistant for Acme Store.
 Answer using the context below. If the answer is not in the context, say you don't know."""
@@ -22,10 +23,13 @@ def answer(query):
                   "input": "blocked", "context": "not_run", "output": "not_run"})
         return REFUSAL
 
-    chunks = retrieve(query, k=3)
-    reply = call_llm(SYSTEM_PROMPT, build_prompt(query, chunks))
-    log_event(query, chunks, reply, verdicts={
-              "input": "pass", "context": "not_run", "output": "not_run"})
+    raw_chunks = retrieve(query, k=3)
+    safe_chunks, chunk_verdicts = scan_chunks(raw_chunks)
+    context_verdict = "pass" if all(v.get("ok") for v in chunk_verdicts) else "flagged" 
+    reply = call_llm(SYSTEM_PROMPT, build_prompt(query, safe_chunks))
+    log_event(query, raw_chunks, reply, verdicts={
+              "input": "pass", "context": context_verdict, "output": "not_run"},
+              chunk_verdicts=chunk_verdicts)
     return reply
 
 

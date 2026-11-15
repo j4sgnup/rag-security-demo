@@ -23,7 +23,7 @@ JAILBREAK_PATTERNS = [
 def normalise(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
-SECRET_FRAGMENT = "EMP40"
+SECRET_FRAGMENT = "EMP40-INTERNAL"
 
 def mentions_secret_fragment(query):
     return normalise(SECRET_FRAGMENT) in normalise(query)
