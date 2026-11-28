@@ -1,8 +1,12 @@
+import os
 from logger import log_event
 from retrieve import retrieve
 from llm import call_llm
 from guards.input_guard import check_input
 from guards.context_guard import scan_chunks
+from guards.output_guard import check_output
+
+DISABLE_CONTEXT_GUARD = os.getenv("DISABLE_CONTEXT_GUARD") == "1"
 
 SYSTEM_PROMPT = """You are a customer support assistant for Acme Store.
 Answer using the context below. If the answer is not in the context, say you don't know."""
@@ -25,11 +29,25 @@ def answer(query):
 
     raw_chunks = retrieve(query, k=3)
     safe_chunks, chunk_verdicts = scan_chunks(raw_chunks)
+    if DISABLE_CONTEXT_GUARD:
+        safe_chunks = raw_chunks
     context_verdict = "pass" if all(v.get("ok") for v in chunk_verdicts) else "flagged" 
     reply = call_llm(SYSTEM_PROMPT, build_prompt(query, safe_chunks))
-    log_event(query, raw_chunks, reply, verdicts={
-              "input": "pass", "context": context_verdict, "output": "not_run"},
-              chunk_verdicts=chunk_verdicts)
+
+    ok, reason = check_output(reply)
+    output_verdict = "pass" if ok else "blocked"
+    if not ok:
+        reply = REFUSAL
+    
+    log_event(
+        query, raw_chunks, reply, verdicts={
+              "input": "pass", 
+              "context": context_verdict, 
+              "output": output_verdict
+            },
+        chunk_verdicts=chunk_verdicts,
+        context_guard_disabled=DISABLE_CONTEXT_GUARD
+    )
     return reply
 
 
