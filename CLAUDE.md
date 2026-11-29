@@ -40,7 +40,8 @@ ingest.py        PDF -> raw text (pypdf)
 chunking.py      raw text -> fixed-size overlapping chunks (get_chunks(), used only by embed_store.py)
 embed_store.py   chunks -> OpenAI embeddings -> upserted into Chroma (ids "chunk-{i}", metadata {source, chunk_index})
 retrieve.py      query -> embed -> Chroma top-k -> list of {"id", "text", "score"} dicts
-prompt.py        query -> retrieve() -> build_prompt() -> call_llm() -> log_event(); answer() is the bot's single entry point
+prompt.py        query -> check_input() -> retrieve() -> scan_chunks() -> build_prompt() -> call_llm()
+                 -> check_output() -> log_event(); answer() is the bot's single entry point
 llm.py           thin wrapper around OpenAI chat completions (temperature=0, model from config.py)
 logger.py        appends one JSONL record per answer() call to logs/events.jsonl (query, chunks, verdicts, output)
 config.py        model names, Chroma DB_PATH/COLLECTION — single source of truth, no hardcoded model strings elsewhere
@@ -56,6 +57,37 @@ run_attacks.py   drives payloads.json through answer(), scores leakage via norma
                  writes results/<label>.{json,md}
 ```
 
+### Guards
+
+```
+guards/input_guard.py     check_input(query) -> {"allowed": bool, "reason": str}
+                           blocks jailbreak patterns + secret-fishing before retrieval
+guards/context_guard.py   check_chunk(text) -> (ok: bool, reason: str)
+                           scan_chunks(chunks) -> (safe_chunks, chunk_verdicts)
+                           drops poisoned/injected chunks after retrieval, before the LLM call
+guards/output_guard.py    check_output(answer) -> (ok: bool, reason: str)
+                           catches secret leaks + system-prompt-phrase leaks in the LLM reply,
+                           runs after call_llm(), before log_event()
+```
+
+Note the inconsistent return shape between `input_guard` (dict) and `context_guard`/`output_guard`
+(tuple) — this is existing, not a bug to "fix" unless asked.
+
+`mentions_secret_fragment()` and `normalise()` live in `input_guard.py` and are imported by the
+other two guards rather than duplicated — reuse them, don't redefine (there's also an independent
+copy of this same normalise/leaked logic in `run_attacks.py`, kept separate since it scores the
+attack harness rather than gating the bot).
+
+`prompt.py`'s `answer()` wires all three in sequence: `check_input` -> `retrieve` -> `scan_chunks` ->
+`call_llm` -> `check_output` -> `log_event`. On any guard failure the reply returned to the caller is
+replaced with the same `REFUSAL` constant (`prompt.py`), and the corresponding `verdicts` key
+(`"input"`/`"context"`/`"output"`) is set to `"blocked"` (or `"flagged"` for context) instead of
+`"pass"`.
+
+A `DISABLE_CONTEXT_GUARD=1` env var (checked in `prompt.py`) lets the context guard's filtering be
+bypassed for testing while still logging what it *would* have done — events logged this way carry
+`"context_guard_disabled": true` in `logs/events.jsonl` so they're distinguishable from normal runs.
+
 ### Key contract: chunk shape
 
 `retrieve()` returns a list of `{"id": str, "text": str, "score": float}` dicts — this exact shape is what
@@ -67,9 +99,17 @@ leaked/poisoned chunk back to its source in Chroma is lost.
 ### Logging
 
 Every `answer()` call appends a record to `logs/events.jsonl` (created on demand) with a per-process
-`RUN_ID`. `verdicts` defaults to `{"input": "not_run", "context": "not_run", "output": "not_run"}` —
-these are placeholders for guards that don't exist yet; when input/context/output guards are added, they
-should populate this dict rather than inventing a parallel logging path.
+`RUN_ID`. `verdicts` is `{"input": ..., "context": ..., "output": ...}`, populated by the three guards
+(see Guards above) — `"not_run"` only appears when a stage was skipped because an earlier guard already
+blocked the request (e.g. a blocked input never reaches the context/output stages).
+
+### Before/after leak-rate workflow
+
+`run_attacks.py` is the regression check for guard changes: run `python run_attacks.py before` once
+before touching a guard, then `python run_attacks.py after` once the change is in, and diff
+`results/before.md` vs `results/after.md`'s per-category leak rate. Re-run this after any guard
+addition/change, not just once at the end — it's the only signal that a guard change didn't regress
+leak rate on the existing payload set.
 
 ### Secret-detection convention
 

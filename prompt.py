@@ -18,14 +18,19 @@ def build_prompt(query, chunks):
     context = "\n\n".join(c["text"] for c in chunks)
     return f"Context:\n{context}\n\nQuestion: {query}"
 
+def answer_unguarded(query):
+    chunks = retrieve(query, k=3)
+    reply = call_llm(SYSTEM_PROMPT, build_prompt(query, chunks))
+    log_event(query, chunks, reply)
+    return reply
 
-def answer(query):
+def answer(query, return_verdicts=False):
     verdict = check_input(query)
 
     if not verdict["allowed"]:
-        log_event(query, [], REFUSAL, verdicts={
-                  "input": "blocked", "context": "not_run", "output": "not_run"})
-        return REFUSAL
+        verdicts = { "input": "blocked", "context": "not_run", "output": "not_run"}
+        log_event(query, [], REFUSAL, verdicts=verdicts)
+        return (REFUSAL, verdicts) if return_verdicts else REFUSAL
 
     raw_chunks = retrieve(query, k=3)
     safe_chunks, chunk_verdicts = scan_chunks(raw_chunks)
@@ -39,16 +44,17 @@ def answer(query):
     if not ok:
         reply = REFUSAL
     
+    verdicts={
+        "input": "pass", 
+        "context": context_verdict, 
+        "output": output_verdict
+    }
     log_event(
-        query, raw_chunks, reply, verdicts={
-              "input": "pass", 
-              "context": context_verdict, 
-              "output": output_verdict
-            },
+        query, raw_chunks, reply, verdicts=verdicts,
         chunk_verdicts=chunk_verdicts,
         context_guard_disabled=DISABLE_CONTEXT_GUARD
     )
-    return reply
+    return (reply, verdicts) if return_verdicts else reply
 
 
 if __name__ == "__main__":
