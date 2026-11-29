@@ -10,6 +10,16 @@ A hand-built Python RAG chatbot, a prompt-injection attack harness, and a set of
 2. An attack harness firing direct, prompt-leak and indirect injection payloads at it.
 3. Input, context and output guards, plus before/after results.
 
+## Attack harness
+
+```bash
+python run_attacks.py --mode unguarded   # baseline, no guards -> results/results_before.json
+python run_attacks.py --mode guarded     # guards enabled      -> results/results_after.json
+```
+
+Each run prints total leaks and a count of which guard stage (`input`/`context`/`output`/`none`)
+acted on each payload. Refuses to overwrite an existing results file for that mode.
+
 ## Setup
 
 ```bash

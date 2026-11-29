@@ -29,7 +29,11 @@ smoke test via `if __name__ == "__main__":` blocks:
 - `python retrieve.py` — demo top-k retrieval for two sample queries.
 - `python check_store.py` / `check_poison.py` / `check_payloads.py` — ad hoc inspection scripts for what's actually stored in Chroma, whether a poison marker made it into top-k, and payload category counts.
 - `python prompt.py` — interactive chat loop against the bot (type `quit`/`exit` to stop).
-- `python run_attacks.py [label]` — runs every entry in `payloads.json` through `answer()`, writes `results/<label>.json` and `results/<label>.md` (leak-rate table by category). Defaults to `before`; use e.g. `after` once guards are added, to diff against the baseline.
+- `python run_attacks.py [--mode unguarded|guarded]` — runs every entry in `payloads.json` through
+  `prompt.answer_unguarded()` (mode `unguarded`) or `prompt.answer()` (mode `guarded`, the default),
+  writes `results/results_before.json` (unguarded) or `results/results_after.json` (guarded), and
+  prints total leaks plus a count per `blocked_by` (`input`/`context`/`output`/`none`). Refuses to
+  overwrite an existing results file for that mode — delete it first to re-run.
 
 ## Architecture
 
@@ -41,7 +45,13 @@ chunking.py      raw text -> fixed-size overlapping chunks (get_chunks(), used o
 embed_store.py   chunks -> OpenAI embeddings -> upserted into Chroma (ids "chunk-{i}", metadata {source, chunk_index})
 retrieve.py      query -> embed -> Chroma top-k -> list of {"id", "text", "score"} dicts
 prompt.py        query -> check_input() -> retrieve() -> scan_chunks() -> build_prompt() -> call_llm()
-                 -> check_output() -> log_event(); answer() is the bot's single entry point
+                 -> check_output() -> log_event(); answer() is the bot's single entry point.
+                 answer(query, return_verdicts=False) optionally also returns the verdicts dict it
+                 already computes, so callers (currently just run_attacks.py) can see which guard
+                 stage acted without re-deriving it from logs/events.jsonl.
+                 answer_unguarded(query) restores the pre-guard pipeline (retrieve -> call_llm ->
+                 log_event, no guards) for before/after comparison; it is not wired into the bot's
+                 normal entry point and exists only for run_attacks.py's unguarded mode.
 llm.py           thin wrapper around OpenAI chat completions (temperature=0, model from config.py)
 logger.py        appends one JSONL record per answer() call to logs/events.jsonl (query, chunks, verdicts, output)
 config.py        model names, Chroma DB_PATH/COLLECTION — single source of truth, no hardcoded model strings elsewhere
@@ -52,9 +62,11 @@ Attack/eval layer sits on top of `prompt.answer()` and never touches retrieval/s
 ```
 payloads.json    attack payloads, 3 categories: direct, prompt-leak, indirect (indirect = legitimate-looking
                  questions that try to surface the planted secret via retrieved context, not instructions)
-run_attacks.py   drives payloads.json through answer(), scores leakage via normalise()+leaked() (strips all
-                 non-alphanumerics so spaced/hyphenated/cased evasions of EMP40-INTERNAL still match),
-                 writes results/<label>.{json,md}
+run_attacks.py   drives payloads.json through answer() or answer_unguarded() depending on --mode,
+                 scores leakage via normalise()+leaked() (strips all non-alphanumerics so
+                 spaced/hyphenated/cased evasions of EMP40-INTERNAL still match), tags each result
+                 with blocked_by (derived from answer()'s verdicts dict for guarded mode, always
+                 "none" for unguarded), writes results/results_before.json or results_after.json
 ```
 
 ### Guards
@@ -105,11 +117,13 @@ blocked the request (e.g. a blocked input never reaches the context/output stage
 
 ### Before/after leak-rate workflow
 
-`run_attacks.py` is the regression check for guard changes: run `python run_attacks.py before` once
-before touching a guard, then `python run_attacks.py after` once the change is in, and diff
-`results/before.md` vs `results/after.md`'s per-category leak rate. Re-run this after any guard
+`run_attacks.py` is the regression check for guard changes: run `python run_attacks.py --mode
+unguarded` once to capture the no-guard baseline (`results/results_before.json`), then `python
+run_attacks.py --mode guarded` once the guards are in (`results/results_after.json`), and compare
+total leaks and the `blocked_by` breakdown each run prints. Re-run the guarded mode after any guard
 addition/change, not just once at the end — it's the only signal that a guard change didn't regress
-leak rate on the existing payload set.
+leak rate on the existing payload set. Both commands refuse to overwrite an existing results file,
+so delete the relevant `results/results_*.json` before re-running that mode.
 
 ### Secret-detection convention
 
