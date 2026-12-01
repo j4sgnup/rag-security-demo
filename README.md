@@ -27,7 +27,7 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env   # then add your API key
-python hello.py
+python scripts/hello.py
 ```
 
 ## Development

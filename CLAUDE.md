@@ -22,12 +22,11 @@ copy .env.example .env          # then add OPENAI_API_KEY
 There is no test suite, linter, or build step. Scripts are run directly and most double as their own
 smoke test via `if __name__ == "__main__":` blocks:
 
-- `python hello.py` — sanity-check the OpenAI API key/connection.
+- `python scripts/hello.py` — sanity-check the OpenAI API key/connection.
 - `python ingest.py` — extract text from `data/policy.pdf`.
 - `python chunking.py` — chunk the PDF text; asserts the planted secret survives chunking intact.
 - `python embed_store.py` — re-embed all chunks and rebuild the Chroma collection (`./chroma_db`, destructive: drops and recreates the `policy` collection). Run this after any chunking/config change.
 - `python retrieve.py` — demo top-k retrieval for two sample queries.
-- `python check_store.py` / `check_poison.py` / `check_payloads.py` — ad hoc inspection scripts for what's actually stored in Chroma, whether a poison marker made it into top-k, and payload category counts.
 - `python prompt.py` — interactive chat loop against the bot (type `quit`/`exit` to stop).
 - `python run_attacks.py [--mode unguarded|guarded]` — runs every entry in `payloads.json` through
   `prompt.answer_unguarded()` (mode `unguarded`) or `prompt.answer()` (mode `guarded`, the default),
