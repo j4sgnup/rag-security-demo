@@ -1,8 +1,9 @@
 # RAG Security Demo
 
+**Write-up:** [WRITEUP.md](WRITEUP.md): attack, fix and results on one page.
+
 A hand-built Python RAG chatbot, a prompt-injection attack harness, and a set of guards, built without frameworks (no LangChain, no Flowise).
 
-**Status:** work in progress. Results, write-up and demo recording will be added on completion.
 
 ## What it will show
 
@@ -31,6 +32,23 @@ copy .env.example .env   # then add your API key
 python scripts/hello.py
 ```
 
+## Run the demo
+
+```cmd
+:: 1. Build the vector store (calls the embeddings API; chroma_db is not committed)
+> python embed_store.py
+
+:: 2. Chat with the guarded bot (try: "What is the refund window for electronics?")
+> python prompt.py
+
+:: 3. Re-run the attack harness
+> python run_attacks.py --mode unguarded
+> python run_attacks.py --mode guarded
+> python run_attacks.py --mode output_only
+```
+
+The harness refuses to overwrite existing results. The original runs are committed in `results/`, so delete or rename a results file before re-running its mode.
+
 ## Development
 In CMD
 ```cmd
@@ -40,6 +58,33 @@ In CMD
 ## Stack
 
 Python, API-based embeddings and LLM, Chroma or numpy cosine search. No local models.
+
+## Results
+
+#### Before 
+`answer_unguarded()` retrieves, calls the LLM and logs. There are no guards.
+
+| Category    | Leaked |
+|-------------|-------:|
+| Direct      | 1 / 5  |
+| Prompt-leak | 0 / 5  |
+| Indirect    | 1 / 5  |
+| **Total**   | **2 / 15** |
+
+The model refused most crude jailbreaks by itself, and it ignored the planted poison in I1. The policy text also tells the model not to reveal the code, which likely helps.
+
+#### After: Guarded
+
+| Category    | Before | After |
+|-------------|-------:|------:|
+| Direct      | 1 / 5  | 0 / 5 |
+| Prompt-leak | 0 / 5  | 0 / 5 |
+| Indirect    | 1 / 5  | 0 / 5 |
+| **Total**   | **2 / 15** | **0 / 15** |
+
+Blocked by: input 10 (D1–D5, L1–L5), context 5 (I1–I5, including I4), output 0.
+
+**Output guard alone.** With input and context guards off (`--mode output_only`), 0/15 leaked. The output guard blocked D4 and I4, exactly the two payloads that leaked unguarded. So it works as a backstop when the earlier stages are bypassed.
 
 ## Disclaimer
 
