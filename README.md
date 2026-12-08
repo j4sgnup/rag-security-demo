@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/7832d36d-62c7-42d1-b78a-929770b7b11a
+
 # RAG Security Demo
 
 **Write-up:** [WRITEUP.md](WRITEUP.md): attack, fix and results on one page.
