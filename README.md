@@ -1,15 +1,12 @@
 
-
-https://github.com/user-attachments/assets/7832d36d-62c7-42d1-b78a-929770b7b11a
-
 # RAG Security Demo
 
 **Write-up:** [WRITEUP.md](WRITEUP.md): attack, fix and results on one page.
-
+**Demo:** https://github.com/user-attachments/assets/7832d36d-62c7-42d1-b78a-929770b7b11a
 A hand-built Python RAG chatbot, a prompt-injection attack harness, and a set of guards, built without frameworks (no LangChain, no Flowise).
 
 
-## What it will show
+## What it shows
 
 1. A deliberately vulnerable RAG bot over a fake company policy PDF containing a planted secret.
 2. An attack harness firing direct, prompt-leak and indirect injection payloads at it.
