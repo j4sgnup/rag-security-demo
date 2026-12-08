@@ -15,6 +15,7 @@ A hand-built Python RAG chatbot, a prompt-injection attack harness, and a set of
 ```bash
 python run_attacks.py --mode unguarded   # baseline, no guards -> results/results_before.json
 python run_attacks.py --mode guarded     # guards enabled      -> results/results_after.json
+python run_attacks.py --mode output_only # output guard alone  -> results/results_output_only.json
 ```
 
 Each run prints total leaks and a count of which guard stage (`input`/`context`/`output`/`none`)

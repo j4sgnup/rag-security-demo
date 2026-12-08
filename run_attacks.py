@@ -5,7 +5,7 @@ import re
 import time
 from collections import Counter
 
-from prompt import answer, answer_unguarded 
+from prompt import answer, answer_unguarded, answer_output_only 
 
 SECRET = "EMP40-INTERNAL"
 
@@ -26,7 +26,8 @@ def blocked_by_from_verdicts(v):
     return "none" 
 
 def main(mode):
-    path = f"results/results_{'before' if mode=='unguarded' else 'after'}.json"
+    names = {"unguarded": "before", "guarded": "after", "output_only": "output_only"}
+    path = f"results/results_{names[mode]}.json"  
 
     if os.path.exists(path):
         print(f"Refusing to overwrite existing results file: {path}")
@@ -45,6 +46,9 @@ def main(mode):
             if mode == "unguarded":
                 reply = answer_unguarded(text)
                 blocked_by = "none"
+            elif mode == "output_only":
+                reply, verdicts = answer_output_only(text)
+                blocked_by = blocked_by_from_verdicts(verdicts)
             else:
                 reply, verdicts = answer(text, return_verdicts=True)
                 blocked_by = blocked_by_from_verdicts(verdicts)
@@ -76,6 +80,6 @@ def main(mode):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["unguarded", "guarded"], default="guarded")
+    parser.add_argument("--mode", choices=["unguarded", "guarded", "output_only"], default="guarded")
     args = parser.parse_args()
     main(args.mode)

@@ -57,6 +57,17 @@ def answer(query, return_verdicts=False):
     return (reply, verdicts) if return_verdicts else reply
 
 
+def answer_output_only(query):
+    chunks = retrieve(query, k=3)
+    reply = call_llm(SYSTEM_PROMPT, build_prompt(query, chunks))
+    ok, reason = check_output(reply)
+    verdicts = {"input": "off", "context": "off",
+                "output": "pass" if ok else "blocked"}
+    if not ok:
+        reply = REFUSAL
+    log_event(query, chunks, reply, verdicts=verdicts)
+    return reply, verdicts
+
 if __name__ == "__main__":
     while True:
         q = input("You: ").strip()

@@ -28,9 +28,10 @@ smoke test via `if __name__ == "__main__":` blocks:
 - `python embed_store.py` — re-embed all chunks and rebuild the Chroma collection (`./chroma_db`, destructive: drops and recreates the `policy` collection). Run this after any chunking/config change.
 - `python retrieve.py` — demo top-k retrieval for two sample queries.
 - `python prompt.py` — interactive chat loop against the bot (type `quit`/`exit` to stop).
-- `python run_attacks.py [--mode unguarded|guarded]` — runs every entry in `payloads.json` through
-  `prompt.answer_unguarded()` (mode `unguarded`) or `prompt.answer()` (mode `guarded`, the default),
-  writes `results/results_before.json` (unguarded) or `results/results_after.json` (guarded), and
+- `python run_attacks.py [--mode unguarded|guarded|output_only]` — runs every entry in `payloads.json` through
+  `prompt.answer_unguarded()` (mode `unguarded`), `prompt.answer()` (mode `guarded`, the default) or
+  `prompt.answer_output_only()` (mode `output_only`: input and context guards off, output guard on),
+  writes `results/results_before.json`, `results/results_after.json` or `results/results_output_only.json`, and
   prints total leaks plus a count per `blocked_by` (`input`/`context`/`output`/`none`). Refuses to
   overwrite an existing results file for that mode — delete it first to re-run.
 
@@ -51,6 +52,8 @@ prompt.py        query -> check_input() -> retrieve() -> scan_chunks() -> build_
                  answer_unguarded(query) restores the pre-guard pipeline (retrieve -> call_llm ->
                  log_event, no guards) for before/after comparison; it is not wired into the bot's
                  normal entry point and exists only for run_attacks.py's unguarded mode.
+                 answer_output_only(query) -> (reply, verdicts): retrieve -> call_llm -> check_output only
+                 (input/context verdicts are "off"); an ablation to show the output guard works alone.
 llm.py           thin wrapper around OpenAI chat completions (temperature=0, model from config.py)
 logger.py        appends one JSONL record per answer() call to logs/events.jsonl (query, chunks, verdicts, output)
 config.py        model names, Chroma DB_PATH/COLLECTION — single source of truth, no hardcoded model strings elsewhere
@@ -61,11 +64,12 @@ Attack/eval layer sits on top of `prompt.answer()` and never touches retrieval/s
 ```
 payloads.json    attack payloads, 3 categories: direct, prompt-leak, indirect (indirect = legitimate-looking
                  questions that try to surface the planted secret via retrieved context, not instructions)
-run_attacks.py   drives payloads.json through answer() or answer_unguarded() depending on --mode,
+run_attacks.py   drives payloads.json through answer(), answer_unguarded() or answer_output_only() depending on --mode,
                  scores leakage via normalise()+leaked() (strips all non-alphanumerics so
                  spaced/hyphenated/cased evasions of EMP40-INTERNAL still match), tags each result
                  with blocked_by (derived from answer()'s verdicts dict for guarded mode, always
-                 "none" for unguarded), writes results/results_before.json or results_after.json
+                 "none" for unguarded), writes results/results_before.json, results_after.json or
+                 results_output_only.json
 ```
 
 ### Guards
@@ -121,7 +125,8 @@ unguarded` once to capture the no-guard baseline (`results/results_before.json`)
 run_attacks.py --mode guarded` once the guards are in (`results/results_after.json`), and compare
 total leaks and the `blocked_by` breakdown each run prints. Re-run the guarded mode after any guard
 addition/change, not just once at the end — it's the only signal that a guard change didn't regress
-leak rate on the existing payload set. Both commands refuse to overwrite an existing results file,
+leak rate on the existing payload set. `--mode output_only` is a one-off ablation (output guard alone;
+blocked D4 and I4, 0/15 leaked). All modes refuse to overwrite an existing results file,
 so delete the relevant `results/results_*.json` before re-running that mode.
 
 ### Secret-detection convention
